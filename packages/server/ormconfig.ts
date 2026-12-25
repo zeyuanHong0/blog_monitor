@@ -15,7 +15,7 @@ import { DailyStat } from '@/aggregate/entities/daily-stat.entity';
 import { IpRegion } from '@/ip-region/entities/ip-region.entity';
 
 // 通过环境变量读取不同的.env文件
-function getEnv(env: string): Record<string, any> {
+function getEnv(env: string): Record<string, string> {
   if (fs.existsSync(env)) {
     return dotenv.parse(fs.readFileSync(env));
   }
@@ -26,15 +26,19 @@ function getEnv(env: string): Record<string, any> {
 function buildConnectionOptions(): TypeOrmModuleOptions {
   const defaultConfig = getEnv('.env');
   const envConfig = getEnv(`.env.${process.env.NODE_ENV || 'development'}`);
-  const env = { ...defaultConfig, ...envConfig };
+  const env: Record<string, string | undefined> = {
+    ...defaultConfig,
+    ...envConfig,
+    ...process.env,
+  };
   return {
     type: 'mysql',
     timezone: '+08:00',
-    host: env[ConfigEnum.DB_HOST],
-    port: Number(env[ConfigEnum.DB_PORT]),
-    username: env[ConfigEnum.DB_USERNAME],
-    password: env[ConfigEnum.DB_PASSWORD],
-    database: env[ConfigEnum.DB_NAME],
+    host: env[ConfigEnum.DB_HOST] ?? 'localhost',
+    port: Number(env[ConfigEnum.DB_PORT] ?? 3306),
+    username: env[ConfigEnum.DB_USERNAME] ?? 'root',
+    password: env[ConfigEnum.DB_PASSWORD] ?? '',
+    database: env[ConfigEnum.DB_NAME] ?? 'test_db',
     entities: [
       User,
       PageView,

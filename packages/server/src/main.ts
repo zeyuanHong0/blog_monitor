@@ -12,6 +12,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
   });
+  app.enableShutdownHooks();
   app.useLogger(app.get(Logger)); //使用nestjs-pino作为日志记录器
   app.use(cookieParser()); // 启用 cookie-parser
   app.set('trust proxy', 1);

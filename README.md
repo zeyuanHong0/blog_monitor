@@ -29,6 +29,26 @@ cd packages/dashboard
 npm run dev
 ```
 
+## Docker 部署服务端
+
+只构建 NestJS 服务端；MySQL 和 Dashboard 不包含在镜像内。
+
+在仓库根目录构建并推送（替换版本号）：
+
+```bash
+docker login
+docker buildx build --platform linux/amd64 \
+  -t hongzeyuan/zheliyuan-monitor-server:v1.0.1 --push .
+```
+
+服务器放置 `compose.yaml` 和现有 `.env`，设置 `IMAGE_NAME`、`IMAGE_TAG`，然后执行：
+
+```bash
+docker compose pull server
+docker compose up -d server
+curl -f http://127.0.0.1:3006/monitorApi/hello
+```
+
 ## 说明
 
 - 根目录使用 npm workspaces 管理子包

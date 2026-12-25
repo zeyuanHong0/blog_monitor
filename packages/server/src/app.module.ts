@@ -50,22 +50,24 @@ const envFilePath = `.env.${process.env.NODE_ENV || 'development'}`;
       pinoHttp: {
         level: process.env.NODE_ENV === 'development' ? 'debug' : 'info',
         transport:
-          process.env.NODE_ENV === 'development'
-            ? {
-                target: 'pino-pretty',
-                options: {
-                  colorize: true,
+          process.env.LOG_TO_STDOUT === 'true'
+            ? undefined
+            : process.env.NODE_ENV === 'development'
+              ? {
+                  target: 'pino-pretty',
+                  options: {
+                    colorize: true,
+                  },
+                }
+              : {
+                  target: 'pino-roll',
+                  options: {
+                    file: join('logs', 'log'),
+                    frequency: 'daily',
+                    size: '10M',
+                    mkdir: true,
+                  },
                 },
-              }
-            : {
-                target: 'pino-roll',
-                options: {
-                  file: join('logs', 'log'),
-                  frequency: 'daily',
-                  size: '10M',
-                  mkdir: true,
-                },
-              },
       },
     }),
     ScheduleModule.forRoot(),

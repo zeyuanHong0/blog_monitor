@@ -1,0 +1,36 @@
+services:
+  server:
+    image: ${IMAGE_NAME:-hongzeyuan/zheliyuan-monitor-server}:${IMAGE_TAG:-latest}
+    pull_policy: always
+    init: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    env_file:
+      - path: .env
+        required: false
+      - path: packages/server/.env.production
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3006
+      LOG_TO_STDOUT: "true"
+      TZ: ${TZ:-Asia/Shanghai}
+      DB_HOST: ${DOCKER_DB_HOST:-host.docker.internal}
+    ports:
+      - "${SERVER_BIND_ADDRESS:-127.0.0.1}:${SERVER_PORT:-3006}:3006"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3006/monitorApi/hello').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1));"
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3

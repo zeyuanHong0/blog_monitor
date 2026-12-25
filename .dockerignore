@@ -1,0 +1,13 @@
+.git
+.idea
+.vscode
+**/.DS_Store
+**/node_modules
+**/dist
+**/coverage
+**/logs
+**/*.log
+**/.env
+**/.env.*
+**/*.local
+docs

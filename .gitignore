@@ -9,6 +9,7 @@ build/
 # Environment variables
 .env
 .env.*
+!.env.example
 *.local
 
 
@@ -33,6 +34,8 @@ files/
 
 # Database / migrations
 migrations/
+!packages/server/src/migrations/
+!packages/server/src/migrations/*.ts
 
 
 # Docs (optional)
