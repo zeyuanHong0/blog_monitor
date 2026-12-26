@@ -24,7 +24,7 @@ const StatCard: React.FC<StatCardProps> = (props) => {
       }}
     >
       <div className={styles.header}>
-        <span className={styles.title} style={{ color: token.colorText }}>
+        <span className={styles.title} style={{ color: token.colorTextSecondary }}>
           {title}
         </span>
         {icon && (

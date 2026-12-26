@@ -3,12 +3,12 @@ import React, { type CSSProperties } from "react";
 import type { EChartsOption } from "echarts";
 
 const defaultColors = [
-  "#5B8FF9",
-  "#5AD8A6",
-  "#F6BD16",
-  "#E86452",
-  "#6DC8EC",
-  "#945FB9",
+  "#2563eb",
+  "#0d9488",
+  "#d97706",
+  "#dc2626",
+  "#0284c7",
+  "#7c3aed",
 ];
 
 interface PieChartProps {
@@ -27,7 +27,7 @@ const emptyGraphic = {
       type: "text",
       style: {
         text: "暂无数据",
-        fill: "#bfbfbf",
+        fill: "#94a3b8",
         fontSize: 14,
         fontWeight: 400,
         fontFamily:
@@ -44,7 +44,7 @@ const PieChart: React.FC<PieChartProps> = ({ data, title, style, loading }) => {
         ? {
             text: title,
             left: "center",
-            textStyle: { fontSize: 14, fontWeight: 500, color: "#333" },
+            textStyle: { fontSize: 14, fontWeight: 500, color: "#0f172a" },
           }
         : undefined,
       graphic: emptyGraphic as any,
@@ -60,19 +60,20 @@ const PieChart: React.FC<PieChartProps> = ({ data, title, style, loading }) => {
           textStyle: {
             fontSize: 14,
             fontWeight: 500,
-            color: "#333",
+            color: "#0f172a",
           },
         }
       : undefined,
     tooltip: {
       trigger: "item",
-      borderWidth: 0,
+      borderWidth: 1,
+      borderColor: "#e2e8f0",
       borderRadius: 8,
-      backgroundColor: "rgba(255,255,255,0.96)",
+      backgroundColor: "#ffffff",
       textStyle: {
-        color: "#333",
+        color: "#0f172a",
       },
-      extraCssText: "box-shadow: 0 4px 20px rgba(0,0,0,0.08);",
+      extraCssText: "box-shadow: 0 4px 16px rgba(15,23,42,0.08);",
     },
     legend: {
       orient: "horizontal",
@@ -82,35 +83,33 @@ const PieChart: React.FC<PieChartProps> = ({ data, title, style, loading }) => {
       itemWidth: 8,
       itemHeight: 8,
       textStyle: {
-        color: "#666",
+        color: "#64748b",
         fontSize: 12,
       },
     },
     color: defaultColors,
-    animationDuration: 800,
+    animationDuration: 450,
     animationEasing: "cubicInOut",
     series: [
       {
         type: "pie",
         radius: ["40%", "70%"],
         center: ["50%", "45%"],
-        padAngle: 2,
+        padAngle: 1,
         data: data || [],
         itemStyle: {
-          borderRadius: 6,
+          borderRadius: 4,
         },
         label: {
           show: true,
           formatter: "{b}: {d}%",
           fontSize: 12,
-          color: "#666",
+          color: "#64748b",
         },
         emphasis: {
-          scaleSize: 6,
+          scaleSize: 3,
           itemStyle: {
-            shadowBlur: 20,
-            shadowOffsetX: 0,
-            shadowColor: "rgba(0, 0, 0, 0.15)",
+            shadowBlur: 0,
           },
           label: {
             show: true,

@@ -5,6 +5,8 @@ import dayjs from "dayjs";
 
 import { getUptime } from "@/api/uptime";
 import type { UptimeData, FailureRecord } from "@/api/uptime/types";
+import { useMonitorFilters } from "@/store/monitorFiltersStore";
+import { toDateParams } from "@/utils/dateRange";
 
 import { LineChart } from "@/components/Charts";
 import UptimeTimeline from "@/components/UptimeTimeline";
@@ -39,19 +41,26 @@ const failureColumns: ColumnsType<FailureRecord> = [
 ];
 
 const Uptime = () => {
-  const [uptimeData, setUptimeData] = useState<UptimeData | null>(null);
+  const [result, setResult] = useState<{
+    key: string;
+    data: UptimeData;
+  } | null>(null);
+  const dateRange = useMonitorFilters((state) => state.dateRange);
+  const { startDate, endDate } = toDateParams(dateRange);
+  const key = `${startDate}:${endDate}`;
+  const uptimeData = result?.key === key ? result.data : null;
 
   useEffect(() => {
     let cancelled = false;
-    getUptime()
+    getUptime({ startDate, endDate })
       .then((res) => {
-        if (!cancelled) setUptimeData(res.data);
+        if (!cancelled) setResult({ key, data: res.data });
       })
       .catch((error) => console.error("Failed to fetch uptime data:", error));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [startDate, endDate, key]);
 
   const sslDaysLeft = uptimeData?.sslExpiry
     ? dayjs(uptimeData.sslExpiry).diff(dayjs(), "day")
@@ -64,8 +73,7 @@ const Uptime = () => {
         const parts = r.hour.split(" ");
         return parts[1]?.slice(0, 5) ?? r.hour;
       }) ?? [],
-    data:
-      uptimeData?.responseTrend?.map((r) => r.avgResponseTime ?? 0) ?? [],
+    data: uptimeData?.responseTrend?.map((r) => r.avgResponseTime) ?? [],
   };
 
   return (
@@ -76,9 +84,9 @@ const Uptime = () => {
             <Skeleton.Input active size="small" />
           ) : (
             <Statistic
-              title="近 24 小时可用率"
-              value={uptimeData.uptime24h}
-              suffix="%"
+              title="所选时间可用率"
+              value={uptimeData.uptime24h ?? "暂无检测"}
+              suffix={uptimeData.uptime24h === null ? undefined : "%"}
               precision={2}
             />
           )}
@@ -97,7 +105,7 @@ const Uptime = () => {
       </div>
 
       <div className={styles.chartCard}>
-        <div className={styles.chartTitle}>30 天可用性</div>
+        <div className={styles.chartTitle}>每日可用性</div>
         {uptimeData === null ? (
           <Skeleton active paragraph={{ rows: 2 }} />
         ) : (
@@ -118,7 +126,7 @@ const Uptime = () => {
               {
                 name: "平均响应时间",
                 data: responseTrendChart.data,
-                color: "#1890ff",
+                color: "#2563eb",
               },
             ]}
             style={{ height: 300 }}

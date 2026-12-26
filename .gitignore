@@ -39,7 +39,8 @@ migrations/
 
 
 # Docs (optional)
-docs/
+docs/*
+!docs/dashboard-api.md
 
 
 # IDE / Editor

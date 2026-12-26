@@ -10,5 +10,6 @@ export type {
   ReportData,
   IReporter,
   MonitorContext,
+  PageViewData,
 } from "./types";
 export { ReportType, ErrorType } from "./types";

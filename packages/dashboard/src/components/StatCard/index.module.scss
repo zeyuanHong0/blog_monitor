@@ -1,36 +1,40 @@
 .statCard {
   width: 100%;
-  border-radius: 8px;
+  border-radius: var(--monitor-radius);
   border: 1px solid;
-  padding: 16px;
+  padding: 18px 20px;
   transition: border-color 0.2s;
 
   &:hover {
-    border-color: #91caff;
+    border-color: #bfdbfe;
   }
 
   .header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 8px;
+    margin-bottom: 12px;
   }
 
   .title {
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
+    color: var(--monitor-muted);
   }
 
   .icon {
     display: flex;
     align-items: center;
-    font-size: 20px;
+    font-size: 18px;
+    color: var(--monitor-muted);
   }
 
   .value {
-    font-size: 24px;
+    font-size: 30px;
     font-weight: 600;
-    line-height: 1.2;
+    line-height: 1.1;
+    letter-spacing: -0.045em;
+    font-variant-numeric: tabular-nums;
   }
 
   .trend {

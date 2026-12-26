@@ -6,6 +6,7 @@ export interface BaseResponse {
 export interface TopPage {
   url: string;
   count: number;
+  title?: string;
 }
 
 export interface TrendSeries {
@@ -21,13 +22,27 @@ export interface TrendData {
 
 // 访客数据
 export interface VisitorsData {
-  ip: string;
+  sessionId: string;
+  ip: string | null;
   userAgent: string;
   createTime: string;
+  firstSeen: string;
+  url: string;
+  title: string;
+  referrer: string | null;
+  count: number;
   country: string | null;
   province: string | null;
   city: string | null;
   isp: string | null;
+}
+
+export interface VisitorVisit {
+  id: string;
+  url: string;
+  title: string;
+  referrer: string | null;
+  createTime: string;
 }
 
 export interface TrafficData {
@@ -45,4 +60,5 @@ export interface TrafficSearchParams {
   startDate: string;
   endDate: string;
   granularity?: "hour" | "day";
+  scope: "front" | "admin" | "all";
 }

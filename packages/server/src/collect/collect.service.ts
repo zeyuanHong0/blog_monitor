@@ -5,7 +5,7 @@ import { PageView } from './entities/page-view.entity';
 import { Performance } from './entities/performance.entity';
 import { MonitorError } from './entities/error.entity';
 import { MonitorEvent } from './entities/event.entity';
-import { IpRegionService } from '@/ip-region/ip-region.service';
+import { IpRegionService, normalizeIp } from '@/ip-region/ip-region.service';
 import { PinoLogger } from 'nestjs-pino';
 
 import { ReportPayloadDto } from './dto/reportPayload.dto';
@@ -35,7 +35,20 @@ export class CollectService {
   }
 
   async savePageView(dto: PageViewDto, ip: string) {
-    await this.pageViewRepository.save({ ...dto, ip });
+    ip = normalizeIp(ip);
+    const { titleOnly, ...data } = dto;
+    if (titleOnly && data.id) {
+      await this.pageViewRepository.update(
+        { id: data.id, sessionId: data.sessionId },
+        { title: data.title },
+      );
+      return;
+    }
+    if (data.id) {
+      await this.pageViewRepository.upsert({ ...data, ip }, ['id']);
+    } else {
+      await this.pageViewRepository.save({ ...data, ip });
+    }
   }
 
   async savePerformance(dto: PerformanceDto) {
@@ -56,6 +69,7 @@ export class CollectService {
   }
 
   async processBatch(batchDto: ReportData[], ip: string) {
+    ip = normalizeIp(ip);
     const handlers = {
       pageview: (data: PageViewDto) => this.savePageView(data, ip),
       performance: (data: PerformanceDto) => this.savePerformance(data),
@@ -64,15 +78,13 @@ export class CollectService {
       error: (data: ErrorDto) => this.saveError(data),
       event: (data: EventDto) => this.saveEvent(data),
     };
-    await Promise.all(
-      batchDto.map((data) => {
-        const handler = handlers[data.type];
-        if (!handler) {
-          return Promise.resolve();
-        }
-        return handler(data as never);
-      }),
-    );
+    for (const data of batchDto) {
+      const handler = handlers[data.type];
+      if (!handler) {
+        continue;
+      }
+      await handler(data as never);
+    }
     this.ipRegionService.search(ip).catch((error) => {
       this.logger.warn(`ip region search failed: ${ip}`, error);
     });

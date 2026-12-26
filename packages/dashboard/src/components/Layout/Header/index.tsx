@@ -9,7 +9,6 @@ const { Header: AntHeader } = Layout;
 const ROUTE_LABELS: Record<string, string> = {
   "/overview": "概览",
   "/traffic": "流量分析",
-  "/performance": "性能监控",
   "/errors": "错误追踪",
   "/uptime": "可用性",
 };
@@ -32,7 +31,7 @@ export default function Header() {
   return (
     <AntHeader
       style={{
-        background: "transparent",
+        background: token.colorBgContainer,
         borderBottom: `1px solid ${token.colorBorderSecondary}`,
         padding: `0 ${token.paddingLG}px`,
         display: "flex",

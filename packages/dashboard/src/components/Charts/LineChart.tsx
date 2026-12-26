@@ -1,20 +1,19 @@
 import EChartsWrapper from "./EChartsWrapper";
-import { graphic } from "echarts/core";
 import React, { type CSSProperties } from "react";
 import type { EChartsOption } from "echarts";
 
 const defaultColors = [
-  "#5B8FF9",
-  "#5AD8A6",
-  "#F6BD16",
-  "#E86452",
-  "#6DC8EC",
-  "#945FB9",
+  "#2563eb",
+  "#0d9488",
+  "#d97706",
+  "#dc2626",
+  "#0284c7",
+  "#7c3aed",
 ];
 
 interface Series {
   name: string;
-  data: number[];
+  data: (number | null)[];
   color?: string;
 }
 
@@ -23,12 +22,13 @@ interface LineChartProps {
   series: Series[];
   style?: CSSProperties;
   loading?: boolean;
+  showZero?: boolean;
 }
 
-const isEmpty = (xData: string[], series: Series[]) => {
+const isEmpty = (xData: string[], series: Series[], showZero: boolean) => {
   if (xData.length === 0) return true;
   return series.every(
-    (s) => s.data.length === 0 || s.data.every((v) => v === 0),
+    (s) => s.data.length === 0 || s.data.every((v) => v === null || (!showZero && v === 0)),
   );
 };
 
@@ -41,7 +41,7 @@ const emptyGraphic = {
       type: "text",
       style: {
         text: "暂无数据",
-        fill: "#bfbfbf",
+        fill: "#94a3b8",
         fontSize: 14,
         fontWeight: 400,
         fontFamily:
@@ -56,8 +56,9 @@ const LineChart: React.FC<LineChartProps> = ({
   series,
   style,
   loading,
+  showZero = false,
 }) => {
-  if (isEmpty(xData, series)) {
+  if (isEmpty(xData, series, showZero)) {
     const option: EChartsOption = {
       graphic: emptyGraphic as any,
     };
@@ -67,13 +68,14 @@ const LineChart: React.FC<LineChartProps> = ({
   const option: EChartsOption = {
     tooltip: {
       trigger: "axis",
-      borderWidth: 0,
+      borderWidth: 1,
+      borderColor: "#e2e8f0",
       borderRadius: 8,
-      backgroundColor: "rgba(255,255,255,0.96)",
+      backgroundColor: "#ffffff",
       textStyle: {
-        color: "#333",
+        color: "#0f172a",
       },
-      extraCssText: "box-shadow: 0 4px 20px rgba(0,0,0,0.08);",
+      extraCssText: "box-shadow: 0 4px 16px rgba(15,23,42,0.08);",
     },
     legend: {
       data: series.map((s) => s.name),
@@ -83,7 +85,7 @@ const LineChart: React.FC<LineChartProps> = ({
       itemWidth: 8,
       itemHeight: 8,
       textStyle: {
-        color: "#666",
+        color: "#64748b",
         fontSize: 12,
       },
     },
@@ -101,7 +103,7 @@ const LineChart: React.FC<LineChartProps> = ({
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
-        color: "#999",
+        color: "#94a3b8",
         interval:
           xData.length <= 14
             ? 0
@@ -113,45 +115,38 @@ const LineChart: React.FC<LineChartProps> = ({
     },
     yAxis: {
       type: "value",
+      min: 0,
       axisLine: { show: false },
       axisTick: { show: false },
       splitLine: {
         lineStyle: {
           type: "dashed",
-          color: "#f0f0f0",
+          color: "#edf1f5",
         },
       },
       axisLabel: {
-        color: "#999",
+        color: "#94a3b8",
       },
     },
-    animationDuration: 1000,
+    animationDuration: 450,
     animationEasing: "cubicInOut",
     series: series.map((s, index) => {
       const color = s.color || defaultColors[index % defaultColors.length];
       return {
         name: s.name,
         type: "line" as const,
-        smooth: true,
+        smooth: 0.25,
         showSymbol: false,
         symbolSize: 8,
         data: s.data,
         lineStyle: {
-          width: 2.5,
+          width: 2,
           color,
-          shadowBlur: 4,
-          shadowOffsetY: 2,
-          shadowColor: `${color}40`,
         },
         itemStyle: {
           color,
         },
-        areaStyle: {
-          color: new graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: `${color}30` },
-            { offset: 1, color: `${color}05` },
-          ]),
-        },
+        areaStyle: series.length === 1 ? { color: `${color}0d` } : undefined,
       };
     }),
   };

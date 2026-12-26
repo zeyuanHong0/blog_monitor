@@ -1,21 +1,11 @@
-import {
-  type MonitorConfig,
-  type ReportData,
-  type MonitorContext,
-  ReportType,
-} from "./types";
+import { type MonitorConfig, type MonitorContext } from "./types";
 import { Reporter } from "./reporter";
 import { PageViewCollector } from "./collectors/pageview";
 import { PerformanceCollector } from "./collectors/performance";
 import { SoftNavigationCollector } from "./collectors/soft-navigation";
 import { ErrorCollector } from "./collectors/error";
 import { EventCollector } from "./collectors/event";
-import {
-  generateSessionId,
-  getPageInfo,
-  parseUserAgent,
-  createBasedata,
-} from "./utils";
+import { getMonitorSessionId } from "./utils";
 
 interface Collector {
   start(): void;
@@ -30,14 +20,17 @@ class BlogMonitorCore {
   private initialized = false;
   private errorCollector: ErrorCollector | null = null;
   private eventCollector: EventCollector | null = null;
+  private pageViewCollector: PageViewCollector | null = null;
 
   // 初始化
   init(config: MonitorConfig): void {
     if (this.initialized) return;
 
     this.config = {
-      enablePerformance: true,
+      enablePerformance: false,
       enableError: true,
+      enableSoftNavigation: false,
+      expectedStatusCodes: [401, 403, 404],
       sampleRate: 1.0,
       maxBatchSize: 10,
       flushInterval: 5000,
@@ -50,10 +43,11 @@ class BlogMonitorCore {
     this.ctx = {
       config: this.config,
       reporter: this.reporter,
-      sessionId: generateSessionId(),
+      sessionId: getMonitorSessionId(),
     };
 
     const pvCollector = new PageViewCollector(this.ctx);
+    this.pageViewCollector = pvCollector;
     this.collectors.push(pvCollector);
 
     if (this.config.enablePerformance) {
@@ -87,6 +81,10 @@ class BlogMonitorCore {
     if (this.eventCollector) {
       this.eventCollector.track(eventName, data);
     }
+  }
+
+  setPageTitle(title: string): void {
+    this.pageViewCollector?.setPageTitle(title);
   }
 
   /**

@@ -1,11 +1,11 @@
-import { IsString, IsOptional, IsIn } from 'class-validator';
+import { IsString, IsOptional, IsIn, IsDateString } from 'class-validator';
 
 export class DashboardQueryDto {
-  @IsString()
+  @IsDateString()
   @IsOptional()
   startDate?: string;
 
-  @IsString()
+  @IsDateString()
   @IsOptional()
   endDate?: string;
 
@@ -16,4 +16,12 @@ export class DashboardQueryDto {
   @IsIn(['soft', 'hard', 'all'])
   @IsOptional()
   navigationType?: 'soft' | 'hard' | 'all';
+
+  @IsIn(['front', 'admin', 'all'])
+  @IsOptional()
+  scope?: 'front' | 'admin' | 'all';
+
+  @IsString()
+  @IsOptional()
+  sessionId?: string;
 }

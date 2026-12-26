@@ -6,6 +6,7 @@ export interface BaseResponse {
 export interface TopPage {
   url: string;
   count: number;
+  title?: string;
 }
 
 export interface LatestError {
@@ -44,7 +45,7 @@ export interface OverviewTodayData {
 
 export interface OverviewData {
   today: OverviewTodayData;
-  uptime: number;
+  uptime: number | null;
   latestErrors: LatestError[];
   trend: TrendData;
 }

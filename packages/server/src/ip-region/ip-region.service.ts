@@ -6,6 +6,10 @@ import IP2Region from 'ip2region';
 import { IpRegion } from './entities/ip-region.entity';
 import { PageView } from '@/collect/entities/page-view.entity';
 
+export function normalizeIp(ip: string | null | undefined): string {
+  return (ip ?? '').replace(/^::ffff:/i, '');
+}
+
 @Injectable()
 export class IpRegionService {
   constructor(
@@ -16,14 +20,15 @@ export class IpRegionService {
     @InjectRepository(PageView)
     private pageViewRepository: Repository<PageView>,
   ) {}
-  private query: InstanceType<typeof IP2Region> = new IP2Region({
-    disableIpv6: true,
-  });
+  private query: InstanceType<typeof IP2Region> = new IP2Region();
 
   private isPrivateIp(ip: string): boolean {
+    ip = normalizeIp(ip);
     return (
       ip === '127.0.0.1' ||
       ip === '::1' ||
+      /^f[cd][0-9a-f]{2}:/i.test(ip) ||
+      /^fe[89ab][0-9a-f]:/i.test(ip) ||
       ip.startsWith('10.') ||
       ip.startsWith('192.168.') ||
       /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)
@@ -31,6 +36,7 @@ export class IpRegionService {
   }
 
   async search(ip: string): Promise<void> {
+    ip = normalizeIp(ip);
     if (!ip || this.isPrivateIp(ip)) return;
     const cache = await this.ipRegionRepository.findOneBy({ ip });
     if (cache) {

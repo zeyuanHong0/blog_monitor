@@ -10,6 +10,59 @@ export const generateSessionId = (): string => {
   return `${timestamp}-${random}`;
 };
 
+export const generateVisitId = (): string => {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+    return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const value = Math.floor(Math.random() * 16);
+    return (char === "x" ? value : (value & 3) | 8).toString(16);
+  });
+};
+
+export const getMonitorSessionId = (): string => {
+  const key = "web-observer-session";
+  const lifetime = 30 * 60 * 1000;
+  const now = Date.now();
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(key) || "null") as {
+      id: string;
+      lastSeen: number;
+    } | null;
+    const id =
+      stored &&
+      typeof stored.id === "string" &&
+      now - stored.lastSeen < lifetime
+        ? stored.id
+        : generateSessionId();
+    sessionStorage.setItem(key, JSON.stringify({ id, lastSeen: now }));
+    return id;
+  } catch {
+    return generateSessionId();
+  }
+};
+
+export const refreshMonitorSession = (id: string): string => {
+  try {
+    const stored = JSON.parse(
+      sessionStorage.getItem("web-observer-session") || "null",
+    ) as { id: string; lastSeen: number } | null;
+    const now = Date.now();
+    const next =
+      stored &&
+      typeof stored.id === "string" &&
+      now - stored.lastSeen < 30 * 60 * 1000
+        ? stored.id
+        : generateSessionId();
+    sessionStorage.setItem(
+      "web-observer-session",
+      JSON.stringify({ id: next, lastSeen: now }),
+    );
+    return next;
+  } catch {
+    return id;
+  }
+};
+
 /**
  * 返回当前页面的URL和标题
  * @returns 包含URL和标题的对象

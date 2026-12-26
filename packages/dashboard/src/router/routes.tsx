@@ -8,7 +8,6 @@ const Login = lazy(() => import("@/pages/login/index"));
 const Layout = lazy(() => import("@/pages/layout/index"));
 const Overview = lazy(() => import("@/pages/overview"));
 const Traffic = lazy(() => import("@/pages/traffic"));
-const Performance = lazy(() => import("@/pages/performance"));
 const Errors = lazy(() => import("@/pages/errors"));
 const ErrorDetail = lazy(() => import("@/pages/errors/detail"));
 const Uptime = lazy(() => import("@/pages/uptime"));
@@ -41,7 +40,7 @@ const routes = [
       },
       {
         path: "performance",
-        element: <Performance />,
+        element: <Navigate to="/overview" replace />,
       },
       {
         path: "errors",

@@ -4,7 +4,6 @@ import {
   PanelLeft,
   LayoutDashboard,
   TrendingUp,
-  Zap,
   Bug,
   Activity,
 } from "lucide-react";
@@ -27,7 +26,6 @@ const NAV_ITEMS: MenuProps["items"] = [
     label: "概览",
   },
   { key: "/traffic", icon: <TrendingUp size={ICON_SIZE} />, label: "流量分析" },
-  { key: "/performance", icon: <Zap size={ICON_SIZE} />, label: "性能监控" },
   { key: "/errors", icon: <Bug size={ICON_SIZE} />, label: "错误追踪" },
   { key: "/uptime", icon: <Activity size={ICON_SIZE} />, label: "可用性" },
 ];
@@ -157,7 +155,7 @@ export default function Sidebar() {
         styles={{
           body: {
             padding: 0,
-            background: token.colorBgLayout,
+            background: token.colorBgContainer,
             overflow: "hidden",
           },
           header: { display: "none" },
@@ -178,7 +176,7 @@ export default function Sidebar() {
       collapsedWidth={64}
       style={{
         borderRight: `1px solid ${token.colorBorderSecondary}`,
-        background: token.colorBgLayout,
+        background: token.colorBgContainer,
         overflow: "visible",
       }}
     >

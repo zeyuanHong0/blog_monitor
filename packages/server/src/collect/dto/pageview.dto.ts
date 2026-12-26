@@ -1,4 +1,10 @@
-import { Equals, IsString } from 'class-validator';
+import {
+  Equals,
+  IsBoolean,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 
 import { BaseDataDto } from './baseData.dto';
 
@@ -11,4 +17,12 @@ export class PageViewDto extends BaseDataDto {
 
   @IsString({ message: '来源页面必须是字符串' })
   referrer!: string;
+
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  titleOnly?: boolean;
 }

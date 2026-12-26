@@ -11,6 +11,7 @@ export class ErrorCollector {
   private originalFetch: typeof window.fetch | null = null;
   private originalXHROpen: typeof XMLHttpRequest.prototype.open | null = null;
   private originalXHRSend: typeof XMLHttpRequest.prototype.send | null = null;
+  private recentHttpErrors = new Map<string, number>();
 
   constructor(ctx: MonitorContext) {
     this.ctx = ctx;
@@ -75,6 +76,14 @@ export class ErrorCollector {
         message = JSON.stringify(reason) || "未捕获的 Promise 异常";
       }
 
+      const status = this.getStatus(message);
+      if (
+        status &&
+        (this.isExpectedStatus(status) ||
+          this.recentHttpErrors.get(`${status}:${message}`))
+      )
+        return;
+
       this.ctx.reporter.add({
         ...createBasedata(this.ctx),
         type: ReportType.ERROR,
@@ -107,7 +116,8 @@ export class ErrorCollector {
 
       return self.originalFetch!.call(window, input, init).then(
         (response) => {
-          if (!response.ok) {
+          if (!response.ok && self.shouldReportHttp(response.status, url)) {
+            self.rememberHttpError(response.status);
             self.ctx.reporter.add({
               ...createBasedata(self.ctx),
               type: ReportType.ERROR,
@@ -164,7 +174,11 @@ export class ErrorCollector {
               message: `网络请求异常: ${xhrMethod.toUpperCase()} ${xhrUrl}`,
               resourceUrl: xhrUrl,
             });
-          } else if (this.status >= 400) {
+          } else if (
+            this.status >= 400 &&
+            self.shouldReportHttp(this.status, xhrUrl)
+          ) {
+            self.rememberHttpError(this.status);
             self.ctx.reporter.add({
               ...createBasedata(self.ctx),
               type: ReportType.ERROR,
@@ -227,7 +241,7 @@ export class ErrorCollector {
     this.ctx.reporter.add({
       ...createBasedata(this.ctx),
       type: ReportType.ERROR,
-      errorType: ErrorType.CUSTOM,
+      errorType: metadata?.framework ? ErrorType.FRAMEWORK : ErrorType.CUSTOM,
       message,
       stack,
       framework: metadata?.framework,
@@ -237,5 +251,39 @@ export class ErrorCollector {
   private isReportUrl(url: string): boolean {
     const reportUrl = this.ctx.config.reportUrl;
     return reportUrl ? url.includes(reportUrl) : false;
+  }
+
+  private getStatus(message: string): number | undefined {
+    const match = message.match(
+      /(?:status(?: code)?|状态码)\s*[:：]?\s*(\d{3})\b/i,
+    );
+    return match ? Number(match[1]) : undefined;
+  }
+
+  private isExpectedStatus(status: number): boolean {
+    return (this.ctx.config.expectedStatusCodes ?? [401, 403, 404]).includes(
+      status,
+    );
+  }
+
+  private shouldReportHttp(status: number, url: string): boolean {
+    if (this.isExpectedStatus(status)) {
+      const path = new URL(url, window.location.href).pathname;
+      return (
+        status === 401 && /\/(?:front\/|comments?\/|comment\/)/i.test(path)
+      );
+    }
+    return status >= 400;
+  }
+
+  private rememberHttpError(status: number): void {
+    const now = Date.now();
+    for (const [key, time] of this.recentHttpErrors) {
+      if (now - time > 2000) this.recentHttpErrors.delete(key);
+    }
+    this.recentHttpErrors.set(
+      `${status}:Request failed with status code ${status}`,
+      now,
+    );
   }
 }

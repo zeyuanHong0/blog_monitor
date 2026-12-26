@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { BarChart3, UserRound, Bug, ShieldCheck } from "lucide-react";
 import { Skeleton, Table, Tag } from "antd";
 
@@ -8,6 +9,8 @@ import type { OverviewData } from "@/api/overview/types";
 import styles from "./index.module.scss";
 import StatCard from "@/components/StatCard";
 import { LineChart, PieChart } from "@/components/Charts";
+import { useMonitorFilters } from "@/store/monitorFiltersStore";
+import { toDateParams } from "@/utils/dateRange";
 
 const SKELETON_ROWS: any[] = Array.from({ length: 5 }, (_, i) => ({
   id: i,
@@ -27,13 +30,13 @@ const buildTopPagesColumns = (loading: boolean) => [
       ),
   },
   {
-    title: "页面URL",
+    title: "页面",
     dataIndex: "url",
-    render: (val: string) =>
+    render: (val: string, record: { title?: string }) =>
       loading ? (
         <Skeleton.Input size="small" active block />
       ) : (
-        <span>{val}</span>
+        <span>{record.title || val}</span>
       ),
   },
   {
@@ -46,10 +49,10 @@ const buildTopPagesColumns = (loading: boolean) => [
 ];
 
 const errorTypeConfig: Record<string, { color: string; label: string }> = {
-  js: { color: "red", label: "JS" },
-  promise: { color: "orange", label: "Promise" },
-  resource: { color: "green", label: "资源" },
-  ajax: { color: "blue", label: "Ajax" },
+  js: { color: "red", label: "脚本错误" },
+  promise: { color: "orange", label: "异步错误" },
+  resource: { color: "green", label: "资源加载失败" },
+  ajax: { color: "blue", label: "接口错误" },
   network: { color: "purple", label: "网络" },
   framework: { color: "cyan", label: "框架" },
   custom: { color: "geekblue", label: "自定义" },
@@ -106,42 +109,61 @@ const buildLatestErrorsColumns = (loading: boolean) => [
 
 const DEFAULT_TREND: OverviewData["trend"] = {
   dateList: [] as string[],
-  pvData: { name: "PV", data: [] as number[] },
-  uvData: { name: "UV", data: [] as number[] },
+  pvData: { name: "访问次数", data: [] as number[] },
+  uvData: { name: "访问会话数", data: [] as number[] },
   errorCountData: { name: "错误数", data: [] as number[] },
 };
 
 const Overview = () => {
-  const [overviewData, setOverviewData] = useState<OverviewData | null>(null);
+  const navigate = useNavigate();
+  const [result, setResult] = useState<{
+    key: string;
+    data: OverviewData;
+  } | null>(null);
+  const scope = useMonitorFilters((state) => state.scope);
+  const dateRange = useMonitorFilters((state) => state.dateRange);
+  const { startDate, endDate } = toDateParams(dateRange);
+  const key = `${scope}:${startDate}:${endDate}`;
+  const overviewData = result?.key === key ? result.data : null;
 
   useEffect(() => {
-    getOverview()
-      .then((res) => setOverviewData(res.data))
+    let cancelled = false;
+    getOverview({ startDate, endDate, scope })
+      .then((res) => {
+        if (!cancelled) setResult({ key, data: res.data });
+      })
       .catch((error) => console.error("Failed to fetch overview data:", error));
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [startDate, endDate, scope, key]);
 
   const today = overviewData?.today;
   const trend = overviewData?.trend ?? DEFAULT_TREND;
 
   const cardList = [
     {
-      title: "今日 PV",
+      title: "访问次数",
       value: today?.pv ?? "-",
       icon: <BarChart3 size={20} />,
     },
     {
-      title: "今日 UV",
+      title: "访问会话数",
       value: today?.uv ?? "-",
       icon: <UserRound size={20} />,
     },
     {
-      title: "今日错误数",
+      title: "错误次数",
       value: today?.errorCount ?? "-",
       icon: <Bug size={20} />,
     },
     {
       title: "近 24小时可用率",
-      value: overviewData ? `${overviewData.uptime}%` : "-",
+      value: overviewData
+        ? overviewData.uptime === null
+          ? "暂无检测"
+          : `${overviewData.uptime}%`
+        : "-",
       icon: <ShieldCheck size={20} />,
     },
   ];
@@ -161,24 +183,34 @@ const Overview = () => {
       <div className={styles.chartContainer}>
         <div className={`${styles.chartCard} ${styles.fullWidth}`}>
           <div className={styles.chartTitle}>
-            <span className={styles.title}>PV / UV 趋势</span>
-            <span className={styles.desc}>过去7天</span>
+            <span className={styles.title}>访问趋势</span>
+            <span className={styles.desc}>访问次数 / 访问会话数</span>
           </div>
           <LineChart
             xData={trend.dateList}
-            series={[trend.pvData, trend.uvData, trend.errorCountData]}
+            series={[trend.pvData, trend.uvData]}
           />
         </div>
 
         <div className={styles.chartCard}>
           <div className={styles.chartTitle}>
-            <span className={styles.title}>今日浏览器分布</span>
+            <span className={styles.title}>错误趋势</span>
+          </div>
+          <LineChart
+            xData={trend.dateList}
+            series={[{ ...trend.errorCountData, color: "#dc2626" }]}
+            showZero
+          />
+        </div>
+        <div className={styles.chartCard}>
+          <div className={styles.chartTitle}>
+            <span className={styles.title}>浏览器分布</span>
           </div>
           <PieChart data={today?.browserDistribution ?? []} />
         </div>
         <div className={styles.chartCard}>
           <div className={styles.chartTitle}>
-            <span className={styles.title}>今日设备类型分布</span>
+            <span className={styles.title}>设备类型分布</span>
           </div>
           <PieChart data={today?.deviceDistribution ?? []} />
         </div>
@@ -186,7 +218,7 @@ const Overview = () => {
       <div className={styles.chartContainer}>
         <div className={styles.chartCard}>
           <div className={styles.chartTitle}>
-            <span className={styles.title}>热门页面Top5</span>
+            <span className={styles.title}>热门页面 Top 10</span>
           </div>
           <Table
             rowKey="url"
@@ -215,6 +247,10 @@ const Overview = () => {
             pagination={false}
             size="small"
             scroll={{ x: "max-content" }}
+            onRow={(record) => ({
+              onClick: () => record.id && navigate(`/errors/${record.id}`),
+              style: { cursor: "pointer" },
+            })}
           />
         </div>
       </div>

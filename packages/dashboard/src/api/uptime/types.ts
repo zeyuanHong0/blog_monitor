@@ -25,7 +25,7 @@ export interface FailureRecord {
 }
 
 export interface UptimeData {
-  uptime24h: number;
+  uptime24h: number | null;
   responseTrend: ResponseTrendItem[];
   dailyStatus: DayStatus[];
   sslExpiry: string | null;

@@ -8,6 +8,10 @@ export interface ErrorList {
   errorType: string;
   message: string;
   lastSeen: string;
+  count: number;
+  affectedPages: number;
+  url: string;
+  resourceUrl?: string | null;
 }
 
 export interface ChartItem {
@@ -22,6 +26,7 @@ export interface TrendSeries {
 
 export interface TrendData {
   dateList: string[];
+  errorCountData: TrendSeries;
   jsErrorCountData: TrendSeries;
   promiseErrorCountData: TrendSeries;
   resourceErrorCountData: TrendSeries;
@@ -68,4 +73,5 @@ export interface ErrorsSearchParams {
   startDate: string;
   endDate: string;
   granularity?: "hour" | "day";
+  scope: "front" | "admin" | "all";
 }

@@ -1,7 +1,5 @@
-import { useState } from "react";
-import { Select, DatePicker } from "antd";
-import dayjs, { Dayjs } from "dayjs";
-
+import { Button, DatePicker, Space } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import { DATE_RANGE_PRESETS, type Preset } from "@/constants";
 import { resolveRange } from "@/utils/dateRange";
 
@@ -10,41 +8,23 @@ const { RangePicker } = DatePicker;
 interface DateSelectProps {
   onChange: (value: [string, string], preset: Preset) => void;
   defaultPreset?: Preset;
-  /** 受控模式：外部控制 preset 值 */
   preset?: Preset;
-  /** 受控模式：外部控制日期范围值 */
   value?: [string, string];
 }
 
-export const DateSelect: React.FC<DateSelectProps> = ({
+export default function DateSelect({
   onChange,
-  defaultPreset = "today",
-  preset: controlledPreset,
+  defaultPreset = "7d",
+  preset = defaultPreset,
   value,
-}) => {
-  const [internalPreset, setInternalPreset] = useState<Preset>(defaultPreset);
-  const [isCustom, setIsCustom] = useState(controlledPreset === "custom");
-  const preset = controlledPreset ?? internalPreset;
-  const setPreset = (value: Preset) => {
-    if (controlledPreset === undefined) {
-      setInternalPreset(value);
-    }
+}: DateSelectProps) {
+  const changePreset = (next: Preset) => {
+    if (next === "custom") return;
+    const [start, end] = resolveRange(next);
+    onChange([start.toISOString(), end.toISOString()], next);
   };
-
-  const handlePresetChange = (value: Preset) => {
-    setPreset(value);
-    if (value !== "custom") {
-      setIsCustom(false);
-      const [start, end] = resolveRange(value);
-      onChange([start.toISOString(), end.toISOString()], value);
-    } else {
-      // 切换到自定义：先显示 RangePicker，等用户选完日期再触发 onChange
-      setIsCustom(true);
-    }
-  };
-
-  const handleRangeChange = (dates: [Dayjs | null, Dayjs | null] | null) => {
-    if (dates?.[0] && dates?.[1]) {
+  const changeRange = (dates: [Dayjs | null, Dayjs | null] | null) => {
+    if (dates?.[0] && dates[1]) {
       onChange(
         [
           dates[0].startOf("day").toISOString(),
@@ -54,23 +34,29 @@ export const DateSelect: React.FC<DateSelectProps> = ({
       );
     }
   };
-
   return (
-    <div style={{ display: "flex", gap: 8 }}>
-      <Select
-        value={isCustom ? "custom" : preset}
-        style={{ width: 140 }}
-        onChange={handlePresetChange}
-        options={DATE_RANGE_PRESETS}
-      />
-      {isCustom && (
-        <RangePicker
-          value={value ? [dayjs(value[0]), dayjs(value[1])] : null}
-          onChange={handleRangeChange}
-        />
+    <Space wrap size={6}>
+      {DATE_RANGE_PRESETS.filter((item) => item.value !== "custom").map(
+        (item) => (
+          <Button
+            key={item.value}
+            size="middle"
+            type={preset === item.value ? "primary" : "default"}
+            onClick={() => changePreset(item.value)}
+          >
+            {item.label}
+          </Button>
+        ),
       )}
-    </div>
+      <RangePicker
+        size="middle"
+        allowClear={false}
+        placeholder={["开始日期", "结束日期"]}
+        value={value ? [dayjs(value[0]), dayjs(value[1])] : null}
+        disabledDate={(date) => date.isAfter(dayjs(), "day")}
+        onChange={changeRange}
+        style={{ width: 235 }}
+      />
+    </Space>
   );
-};
-
-export default DateSelect;
+}

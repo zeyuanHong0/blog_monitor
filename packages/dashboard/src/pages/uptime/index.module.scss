@@ -22,19 +22,17 @@
 
 .statCard {
   flex: 1;
-  background: #fff;
-  border-radius: 8px;
+  background: var(--monitor-surface);
+  border-radius: var(--monitor-radius);
   padding: 16px 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--monitor-border);
 }
 
 .chartCard {
-  background: #fff;
-  border-radius: 8px;
+  background: var(--monitor-surface);
+  border-radius: var(--monitor-radius);
   padding: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--monitor-border);
   margin-bottom: 12px;
 
   @media (min-width: 576px) {
@@ -43,15 +41,15 @@
   }
 
   @media (min-width: 768px) {
-    padding: 20px;
+    padding: 22px;
     margin-bottom: 20px;
   }
 }
 
 .chartTitle {
   font-size: 15px;
-  font-weight: 500;
-  color: #1f1f1f;
+  font-weight: 600;
+  color: var(--monitor-text);
   margin-bottom: 12px;
 
   @media (min-width: 576px) {

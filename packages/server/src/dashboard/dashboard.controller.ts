@@ -9,13 +9,21 @@ export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get('overview')
-  getOverview() {
-    return this.dashboardService.getOverview();
+  getOverview(@Query() query: DashboardQueryDto) {
+    return this.dashboardService.getOverview(query);
   }
 
   @Get('traffic')
   getTraffic(@Query() query: DashboardQueryDto) {
     return this.dashboardService.getTraffic(query);
+  }
+
+  @Get('visitors/:sessionId')
+  getVisitor(
+    @Param('sessionId') sessionId: string,
+    @Query() query: DashboardQueryDto,
+  ) {
+    return this.dashboardService.getVisitor(sessionId, query);
   }
 
   @Get('performance')
@@ -34,7 +42,9 @@ export class DashboardController {
   }
 
   @Get('uptime')
-  getUptime() {
-    return this.dashboardService.getUptime();
+  getUptime(@Query() query: DashboardQueryDto) {
+    return query.startDate && query.endDate
+      ? this.dashboardService.getUptimeRange(query)
+      : this.dashboardService.getUptime();
   }
 }

@@ -10,10 +10,10 @@ import type { ErrorDetail as ErrorDetailType } from "@/api/errors/types";
 import styles from "./detail.module.scss";
 
 const errorTypeMap: Record<string, { color: string; label: string }> = {
-  js: { color: "red", label: "JS" },
-  promise: { color: "orange", label: "Promise" },
-  resource: { color: "green", label: "资源" },
-  ajax: { color: "blue", label: "Ajax" },
+  js: { color: "red", label: "脚本错误" },
+  promise: { color: "orange", label: "异步错误" },
+  resource: { color: "green", label: "资源加载失败" },
+  ajax: { color: "blue", label: "接口错误" },
   network: { color: "purple", label: "网络" },
   framework: { color: "cyan", label: "框架" },
   custom: { color: "geekblue", label: "自定义" },

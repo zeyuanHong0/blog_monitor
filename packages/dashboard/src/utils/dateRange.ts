@@ -9,6 +9,8 @@ export const resolveRange = (
   switch (preset) {
     case "today":
       return [dayjs().startOf("day"), end];
+    case "yesterday":
+      return [dayjs().subtract(1, "day").startOf("day"), dayjs().subtract(1, "day").endOf("day")];
     case "7d":
       return [dayjs().subtract(6, "day").startOf("day"), end];
     case "30d":
@@ -17,6 +19,11 @@ export const resolveRange = (
       return [dayjs().subtract(89, "day").startOf("day"), end];
   }
 };
+
+export const toDateParams = (range: [string, string]) => ({
+  startDate: dayjs(range[0]).format("YYYY-MM-DD"),
+  endDate: dayjs(range[1]).format("YYYY-MM-DD"),
+});
 
 // 获取默认时间范围
 export const getDefaultRange = (

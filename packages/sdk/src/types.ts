@@ -5,6 +5,7 @@ export interface MonitorConfig {
   enablePerformance?: boolean; // 是否启用性能监控 默认true
   enableSoftNavigation?: boolean; // 是否启用软导航监控 默认false
   enableError?: boolean; // 是否启用错误监控
+  expectedStatusCodes?: number[]; // 预期的 HTTP 状态码，默认不把 401/403/404 当作系统错误
   sampleRate?: number; // 采样率 0-1，默认 1.0
   maxBatchSize?: number; // 批量上报最大条数，默认 10
   flushInterval?: number; // 上报间隔(ms)，默认 5000
@@ -35,6 +36,8 @@ export interface PageViewData extends BaseReportData {
   type: ReportType.PAGEVIEW;
   referrer: string;
   title: string;
+  id?: string;
+  titleOnly?: boolean;
 }
 
 // hard-navigation性能数据

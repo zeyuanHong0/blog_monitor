@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Skeleton, Table, Tag } from "antd";
+import { Select, Skeleton, Table, Tag } from "antd";
 import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 
 import { getErrors } from "@/api/errors";
 import type { ErrorsData } from "@/api/errors/types";
 import { useDateFilterSessionStorage } from "@/hooks/useDateFilterSessionStorage";
+import { useMonitorFilters } from "@/store/monitorFiltersStore";
+import { toDateParams } from "@/utils/dateRange";
 
 import styles from "./index.module.scss";
-import DateSelect from "@/components/DateSelect";
 import { LineChart } from "@/components/Charts";
 
 const SKELETON_ROWS: any[] = Array.from({ length: 5 }, (_, index) => ({
@@ -20,10 +21,10 @@ const SKELETON_ROWS: any[] = Array.from({ length: 5 }, (_, index) => ({
 
 // 错误类型 Tag 颜色
 const errorTypeMap: Record<string, { color: string; label: string }> = {
-  js: { color: "red", label: "JS" },
-  promise: { color: "orange", label: "Promise" },
-  resource: { color: "green", label: "资源" },
-  ajax: { color: "blue", label: "Ajax" },
+  js: { color: "red", label: "脚本错误" },
+  promise: { color: "orange", label: "异步错误" },
+  resource: { color: "green", label: "资源加载失败" },
+  ajax: { color: "blue", label: "接口错误" },
   network: { color: "purple", label: "网络" },
   framework: { color: "cyan", label: "框架" },
   custom: { color: "geekblue", label: "自定义" },
@@ -65,10 +66,23 @@ const buildColumns = (loading: boolean) => [
         <span>{dayjs(value).format("YYYY-MM-DD HH:mm:ss")}</span>
       ),
   },
+  {
+    title: "发生次数",
+    dataIndex: "count",
+    render: (value: number) =>
+      loading ? <Skeleton.Input size="small" active /> : value,
+  },
+  {
+    title: "影响页面",
+    dataIndex: "affectedPages",
+    render: (value: number) =>
+      loading ? <Skeleton.Input size="small" active /> : value,
+  },
 ];
 
 const DEFAULT_TREND: ErrorsData["trend"] = {
   dateList: [] as string[],
+  errorCountData: { name: "错误总次数", data: [] as number[] },
   jsErrorCountData: { name: "JS错误数", data: [] as number[] },
   promiseErrorCountData: { name: "Promise错误数", data: [] as number[] },
   resourceErrorCountData: { name: "资源错误数", data: [] as number[] },
@@ -79,13 +93,16 @@ const DEFAULT_TREND: ErrorsData["trend"] = {
 
 const Errors = () => {
   const navigate = useNavigate();
-  const { preset, dateRange: searchDateRange, onDateChange } =
-    useDateFilterSessionStorage({
-      storageKey: "errors",
-      defaultPreset: "today",
-    });
-
-  const [errors, setErrors] = useState<ErrorsData | null>(null);
+  const { dateRange: searchDateRange } = useDateFilterSessionStorage();
+  const scope = useMonitorFilters((state) => state.scope);
+  const [errorFilter, setErrorFilter] = useState("total");
+  const { startDate, endDate } = toDateParams(searchDateRange);
+  const key = `${scope}:${startDate}:${endDate}`;
+  const [result, setResult] = useState<{
+    key: string;
+    data: ErrorsData;
+  } | null>(null);
+  const errors = result?.key === key ? result.data : null;
   const isSingleDay = useMemo(
     () =>
       dayjs(searchDateRange[0]).format("YYYY-MM-DD") ===
@@ -96,43 +113,56 @@ const Errors = () => {
   useEffect(() => {
     let cancelled = false;
     getErrors({
-      startDate: searchDateRange[0],
-      endDate: searchDateRange[1],
+      startDate,
+      endDate,
       granularity,
+      scope,
     })
       .then((res) => {
-        if (!cancelled) setErrors(res.data);
+        if (!cancelled) setResult({ key, data: res.data });
       })
       .catch((error) => console.error("Failed to fetch error data:", error));
     return () => {
       cancelled = true;
     };
-  }, [searchDateRange, granularity]);
+  }, [startDate, endDate, granularity, scope, key]);
   const trend = errors?.trend ?? DEFAULT_TREND;
+  const trendOptions = [
+    { label: "全部错误", value: "total" },
+    { label: "脚本错误", value: "js" },
+    { label: "异步错误", value: "promise" },
+    { label: "资源加载失败", value: "resource" },
+    { label: "接口错误", value: "ajax" },
+    { label: "网络错误", value: "network" },
+    { label: "其他错误", value: "other" },
+  ];
+  const trendMap = {
+    total: trend.errorCountData,
+    js: trend.jsErrorCountData,
+    promise: trend.promiseErrorCountData,
+    resource: trend.resourceErrorCountData,
+    ajax: trend.ajaxErrorCountData,
+    network: trend.networkErrorCountData,
+    other: trend.otherErrorCountData,
+  };
   return (
     <div className={styles.page}>
-      <div className={styles.selectBox}>
-        <DateSelect
-          onChange={onDateChange}
-          preset={preset}
-          value={searchDateRange}
-        />
-      </div>
       <div className={styles.chartContainer}>
         <div className={styles.chartCard}>
           <div className={styles.chartTitle}>
             <span className={styles.title}>错误趋势</span>
+            <Select
+              size="small"
+              value={errorFilter}
+              options={trendOptions}
+              onChange={setErrorFilter}
+              style={{ width: 140 }}
+            />
           </div>
           <LineChart
             xData={trend.dateList ?? []}
-            series={[
-              trend.jsErrorCountData,
-              trend.promiseErrorCountData,
-              trend.resourceErrorCountData,
-              trend.ajaxErrorCountData,
-              trend.networkErrorCountData,
-              trend.otherErrorCountData,
-            ]}
+            series={[{ ...trendMap[errorFilter as keyof typeof trendMap], color: "#dc2626" }]}
+            showZero
             style={{ height: 350 }}
           />
         </div>
@@ -144,7 +174,19 @@ const Errors = () => {
           </div>
           <Table
             rowKey="id"
-            dataSource={errors === null ? SKELETON_ROWS : (errors?.list ?? [])}
+            dataSource={
+              errors === null
+                ? SKELETON_ROWS
+                : (errors?.list ?? []).filter(
+                    (error) =>
+                      errorFilter === "total" ||
+                      (errorFilter === "js"
+                        ? ["js", "framework"].includes(error.errorType)
+                        : errorFilter === "other"
+                          ? ["custom", "unknown"].includes(error.errorType)
+                          : error.errorType === errorFilter),
+                  )
+            }
             columns={buildColumns(errors === null)}
             pagination={{ pageSize: 10 }}
             size="small"

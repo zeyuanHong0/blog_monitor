@@ -5,6 +5,6 @@ enum API {
   DASHBOARD_UPTIME = "/dashboard/uptime",
 }
 
-export const getUptime = (): Promise<UptimeResponse> => {
-  return request.get(API.DASHBOARD_UPTIME);
+export const getUptime = (params: { startDate: string; endDate: string }): Promise<UptimeResponse> => {
+  return request.get(API.DASHBOARD_UPTIME, { params });
 };

@@ -55,7 +55,7 @@ const UptimeTimeline: React.FC<UptimeTimelineProps> = ({ data }) => {
 
       {/* 底部区域：时间指示 + 图例 */}
       <div className={styles.footer}>
-        <span className={styles.timeLabel}>30 天前</span>
+        <span className={styles.timeLabel}>{data[0]?.date ?? "暂无数据"}</span>
         <div className={styles.legend}>
           <div className={styles.legendItem}>
             <span
@@ -79,7 +79,7 @@ const UptimeTimeline: React.FC<UptimeTimelineProps> = ({ data }) => {
             <span className={styles.legendText}>无数据</span>
           </div>
         </div>
-        <span className={styles.timeLabel}>今天</span>
+        <span className={styles.timeLabel}>{data[data.length - 1]?.date ?? ""}</span>
       </div>
     </div>
   );

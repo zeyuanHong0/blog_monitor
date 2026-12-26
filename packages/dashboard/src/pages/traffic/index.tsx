@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
-import { Table, Skeleton } from "antd";
+import { Table, Skeleton, Alert } from "antd";
 import dayjs from "dayjs";
 
-import { getTraffic } from "@/api/traffic";
-import type { TrafficData, TopPage, VisitorsData } from "@/api/traffic/types";
+import { getTraffic, getVisitor } from "@/api/traffic";
+import type {
+  TrafficData,
+  TopPage,
+  VisitorsData,
+  VisitorVisit,
+} from "@/api/traffic/types";
 import { useDateFilterSessionStorage } from "@/hooks/useDateFilterSessionStorage";
+import { useMonitorFilters } from "@/store/monitorFiltersStore";
+import { toDateParams } from "@/utils/dateRange";
 
 import styles from "./index.module.scss";
-import DateSelect from "@/components/DateSelect";
 import { LineChart, BarChart } from "@/components/Charts";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const SKELETON_ROWS: any[] = Array.from({ length: 5 }, (_, i) => ({
   url: `__skeleton__${i}`,
+  sessionId: `__skeleton__${i}`,
 }));
 
 const buildTopPagesColumns = (loading: boolean) => [
@@ -28,13 +34,13 @@ const buildTopPagesColumns = (loading: boolean) => [
       ),
   },
   {
-    title: "页面URL",
+    title: "页面",
     dataIndex: "url",
-    render: (val: string) =>
+    render: (val: string, record: TopPage) =>
       loading ? (
         <Skeleton.Input size="small" active block />
       ) : (
-        <span>{val}</span>
+        <span>{record.title || val}</span>
       ),
   },
   {
@@ -62,7 +68,7 @@ const visitorsColumns = (loading: boolean) => [
       ),
   },
   {
-    title: "登录地点",
+    title: "IP 归属地",
     dataIndex: "location",
     render: (_: string, record: VisitorsData) =>
       loading ? (
@@ -71,11 +77,11 @@ const visitorsColumns = (loading: boolean) => [
         <div>
           <span>
             {[record.country, record.province, record.city]
-              .filter(Boolean)
+              .filter((item) => item && item !== "0")
               .join(" / ") || "未知地点"}
           </span>
           <span style={{ display: "block", fontSize: 12, color: "#8c8c8c" }}>
-            {record.isp || "未知网络"}
+            {record.isp && record.isp !== "0" ? record.isp : "未知网络"}
           </span>
         </div>
       ),
@@ -115,26 +121,62 @@ const visitorsColumns = (loading: boolean) => [
         <span>{dayjs(val).format("YYYY-MM-DD HH:mm:ss")}</span>
       ),
   },
+  {
+    title: "最近访问页面",
+    dataIndex: "url",
+    render: (val: string, record: VisitorsData) =>
+      loading ? (
+        <Skeleton.Input size="small" active />
+      ) : (
+        <span title={val}>
+          {record.title && !/^文章详情/.test(record.title) ? record.title : val}
+        </span>
+      ),
+  },
+  {
+    title: "外部来源",
+    dataIndex: "referrer",
+    render: (val: string | null) =>
+      loading ? (
+        <Skeleton.Input size="small" active />
+      ) : (
+        <span>{val || "直接访问 / 未知"}</span>
+      ),
+  },
+  {
+    title: "访问次数",
+    dataIndex: "count",
+    render: (val: number) =>
+      loading ? <Skeleton.Input size="small" active /> : <span>{val}</span>,
+  },
 ];
 
 const hourlyXData = Array.from({ length: 24 }, (_, i) => `${i}时`);
 
 const DEFAULT_TREND: TrafficData["trend"] = {
   dateList: [] as string[],
-  pvData: { name: "PV", data: [] as number[] },
-  uvData: { name: "UV", data: [] as number[] },
+  pvData: { name: "访问次数", data: [] as number[] },
+  uvData: { name: "访问会话数", data: [] as number[] },
 };
 
 const Traffic = () => {
-  const {
-    preset,
-    dateRange: searchDateRange,
-    onDateChange,
-  } = useDateFilterSessionStorage({
-    storageKey: "traffic",
-    defaultPreset: "today",
-  });
-  const [trafficData, setTrafficData] = useState<TrafficData | null>(null);
+  const { dateRange: searchDateRange } = useDateFilterSessionStorage();
+  const scope = useMonitorFilters((state) => state.scope);
+  const [result, setResult] = useState<{
+    key: string;
+    data: TrafficData;
+  } | null>(null);
+  const [visitorVisits, setVisitorVisits] = useState<
+    Record<string, VisitorVisit[]>
+  >({});
+  const [visitorErrors, setVisitorErrors] = useState<Record<string, string>>(
+    {},
+  );
+  const { startDate, endDate } = toDateParams(searchDateRange);
+  const dataKey = `${scope}:${startDate}:${endDate}`;
+  const trafficData = result?.key === dataKey ? result.data : null;
+  const visitorKey = (sessionId: string) =>
+    `${scope}:${startDate}:${endDate}:${sessionId}`;
   const isSingleDay = useMemo(
     () =>
       dayjs(searchDateRange[0]).format("YYYY-MM-DD") ===
@@ -145,32 +187,26 @@ const Traffic = () => {
   useEffect(() => {
     let cancelled = false;
     getTraffic({
-      startDate: searchDateRange[0],
-      endDate: searchDateRange[1],
+      startDate,
+      endDate,
       granularity,
+      scope,
     })
       .then((res) => {
-        if (!cancelled) setTrafficData(res.data);
+        if (!cancelled) setResult({ key: dataKey, data: res.data });
       })
       .catch((error) => console.error("Failed to fetch traffic data:", error));
     return () => {
       cancelled = true;
     };
-  }, [searchDateRange, granularity]);
+  }, [startDate, endDate, granularity, scope, dataKey]);
   const trend = trafficData?.trend ?? DEFAULT_TREND;
   return (
     <div className={styles.page}>
-      <div className={styles.selectBox}>
-        <DateSelect
-          onChange={onDateChange}
-          preset={preset}
-          value={searchDateRange}
-        />
-      </div>
       <div className={styles.chartContainer}>
         <div className={styles.chartCard}>
           <div className={styles.chartTitle}>
-            <span className={styles.title}>PV / UV 趋势</span>
+            <span className={styles.title}>访问趋势</span>
             {isSingleDay && <span className={styles.desc}>按小时统计</span>}
           </div>
           <LineChart
@@ -182,10 +218,13 @@ const Traffic = () => {
       <div className={styles.chartContainer}>
         <div className={styles.chartCard}>
           <div className={styles.chartTitle}>
-            <span className={styles.title}>访问情况</span>
+            <span className={styles.title}>访客访问记录</span>
+            <span className={styles.desc}>
+              IP 归属地仅供参考；展开可查看访问轨迹
+            </span>
           </div>
           <Table
-            rowKey="url"
+            rowKey="sessionId"
             dataSource={
               trafficData === null ? SKELETON_ROWS : trafficData.visitors
             }
@@ -193,13 +232,66 @@ const Traffic = () => {
             pagination={{ pageSize: 10 }}
             size="small"
             scroll={{ x: "max-content" }}
+            expandable={{
+              expandedRowRender: (record) =>
+                visitorErrors[visitorKey(record.sessionId)] ? (
+                  <Alert
+                    type="error"
+                    title={visitorErrors[visitorKey(record.sessionId)]}
+                  />
+                ) : (
+                  <Table
+                    rowKey="id"
+                    size="small"
+                    pagination={false}
+                    loading={!visitorVisits[visitorKey(record.sessionId)]}
+                    dataSource={
+                      visitorVisits[visitorKey(record.sessionId)] ?? []
+                    }
+                    columns={[
+                      {
+                        title: "页面",
+                        dataIndex: "url",
+                        render: (value: string, visit: VisitorVisit) =>
+                          visit.title && !/^文章详情/.test(visit.title)
+                            ? visit.title
+                            : value,
+                      },
+                      {
+                        title: "时间",
+                        dataIndex: "createTime",
+                        render: (value: string) =>
+                          dayjs(value).format("YYYY-MM-DD HH:mm:ss"),
+                      },
+                    ]}
+                  />
+                ),
+              onExpand: (expanded, record) => {
+                if (!expanded || visitorVisits[visitorKey(record.sessionId)])
+                  return;
+                const key = visitorKey(record.sessionId);
+                getVisitor(record.sessionId, { startDate, endDate, scope })
+                  .then((res) =>
+                    setVisitorVisits((current) => ({
+                      ...current,
+                      [key]: res.data,
+                    })),
+                  )
+                  .catch(() =>
+                    setVisitorErrors((current) => ({
+                      ...current,
+                      [key]: "访问轨迹加载失败，请稍后重试",
+                    })),
+                  );
+              },
+            }}
           />
         </div>
       </div>
       <div className={styles.chartContainer}>
         <div className={styles.chartCard}>
           <div className={styles.chartTitle}>
-            <span className={styles.title}>热门页面Top5</span>
+            <span className={styles.title}>热门页面 Top 10</span>
           </div>
           <Table
             rowKey="url"
@@ -212,18 +304,20 @@ const Traffic = () => {
             scroll={{ x: "max-content" }}
           />
         </div>
-        <div className={styles.chartCard}>
-          <div className={styles.chartTitle}>
-            <span className={styles.title}>访问时段分布</span>
-            <span className={styles.desc}>按小时统计 PV</span>
+        {!isSingleDay && (
+          <div className={styles.chartCard}>
+            <div className={styles.chartTitle}>
+              <span className={styles.title}>访问时段分布</span>
+              <span className={styles.desc}>按小时统计访问次数</span>
+            </div>
+            <BarChart
+              xData={hourlyXData}
+              data={trafficData?.hourlyDistribution || []}
+              name="访问次数"
+              color="#2563eb"
+            />
           </div>
-          <BarChart
-            xData={hourlyXData}
-            data={trafficData?.hourlyDistribution || []}
-            name="PV"
-            color="#5B8FF9"
-          />
-        </div>
+        )}
       </div>
     </div>
   );

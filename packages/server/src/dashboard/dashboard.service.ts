@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { DailyStat } from '@/aggregate/entities/daily-stat.entity';
 import { PageView } from '@/collect/entities/page-view.entity';
 import { Performance } from '@/collect/entities/performance.entity';
@@ -9,6 +9,17 @@ import { Heartbeat } from '@/heartbeat/entities/heartbeat.entity';
 import { IpRegion } from '@/ip-region/entities/ip-region.entity';
 import { DashboardQueryDto } from './dto/query.dto';
 import dayjs from '@/common/dayjs.config';
+import {
+  ADMIN_URL,
+  errorGroupKey,
+  externalReferrer,
+  getDateKeys,
+  getErrorStatus,
+  isAdminUrl,
+  isExpectedError,
+  normalizeUrl,
+  type Scope,
+} from './dashboard-data';
 
 interface UserAgentDistribution {
   browserDistribution: { name: string; value: number }[];
@@ -110,7 +121,7 @@ export class DashboardService {
     };
   }
 
-  private async calculateUptime(hours: number): Promise<number> {
+  private async calculateUptime(hours: number): Promise<number | null> {
     const since = dayjs().subtract(hours, 'hour').toDate();
 
     const result = await this.heartbeatRepository
@@ -123,11 +134,11 @@ export class DashboardService {
     const total = Number(result?.total ?? 0);
     const up = Number(result?.up ?? 0);
 
-    if (total === 0) return 100;
+    if (total === 0) return null;
     return Math.round((up / total) * 10000) / 100;
   }
 
-  async getOverview() {
+  private async getLegacyOverview() {
     const today = dayjs().format('YYYY-MM-DD');
     const sevenDaysAgo = dayjs().subtract(6, 'day').format('YYYY-MM-DD');
     const todayStart = dayjs().startOf('day').toDate();
@@ -239,7 +250,7 @@ export class DashboardService {
     };
   }
 
-  async getTraffic(query: DashboardQueryDto) {
+  private async getLegacyTraffic(query: DashboardQueryDto) {
     const { start, end } = this.getDateRange(query);
     const isHourly = query.granularity === 'hour' || start === end;
 
@@ -395,7 +406,7 @@ export class DashboardService {
     };
   }
 
-  async getErrors(query: DashboardQueryDto) {
+  private async getLegacyErrors(query: DashboardQueryDto) {
     const { start, end } = this.getDateRange(query);
     const isHourly = query.granularity === 'hour' || start === end;
 
@@ -597,6 +608,312 @@ export class DashboardService {
     return { data: error };
   }
 
+  private scopeFilter(
+    alias: string,
+    scope: Scope = 'front',
+  ): string | undefined {
+    if (scope === 'all') return undefined;
+    return `${alias}.url ${scope === 'admin' ? 'REGEXP' : 'NOT REGEXP'} :adminUrl`;
+  }
+
+  private async visits(query: DashboardQueryDto): Promise<PageView[]> {
+    const { start, end } = this.getDateRange(query);
+    const qb = this.pageViewRepository
+      .createQueryBuilder('pv')
+      .where('DATE(pv.createTime) >= :start AND DATE(pv.createTime) <= :end', {
+        start,
+        end,
+      })
+      .orderBy('pv.createTime', 'ASC')
+      .addOrderBy('pv.id', 'ASC');
+    const scope = this.scopeFilter('pv', query.scope);
+    if (scope) qb.andWhere(scope, { adminUrl: ADMIN_URL });
+    if (query.sessionId)
+      qb.andWhere('pv.sessionId = :sessionId', { sessionId: query.sessionId });
+    return qb.getMany();
+  }
+
+  async getOverview(query: DashboardQueryDto = {}) {
+    const visits = await this.visits(query);
+    const [traffic, errors, uptime] = await Promise.all([
+      this.getTraffic(query, visits),
+      this.getErrors(query),
+      this.calculateUptime(24),
+    ]);
+    const ua = this.handleUserAgent(visits.map((visit) => visit.userAgent));
+    return {
+      data: {
+        today: {
+          pv: visits.length,
+          uv: new Set(visits.map((visit) => visit.sessionId)).size,
+          errorCount: errors.data.list.reduce(
+            (sum, error) => sum + error.count,
+            0,
+          ),
+          topPages: traffic.data.topPages,
+          browserDistribution: ua.browserDistribution,
+          deviceDistribution: ua.deviceDistribution,
+        },
+        trend: {
+          ...traffic.data.trend,
+          errorCountData: errors.data.trend.errorCountData,
+        },
+        uptime,
+        latestErrors: errors.data.list.slice(0, 5).map((error) => ({
+          id: error.id,
+          errorType: error.errorType,
+          message: error.message,
+          url: error.url,
+          createTime: error.lastSeen,
+        })),
+      },
+    };
+  }
+
+  async getTraffic(query: DashboardQueryDto = {}, existingVisits?: PageView[]) {
+    const { start, end } = this.getDateRange(query);
+    const visits = existingVisits ?? (await this.visits(query));
+    const ips = [
+      ...new Set(
+        visits.map((visit) => visit.ip).filter((ip): ip is string => !!ip),
+      ),
+    ];
+    const regions = ips.length
+      ? await this.ipRegionRepository.find({ where: { ip: In(ips) } })
+      : [];
+    const regionMap = new Map(regions.map((region) => [region.ip, region]));
+    const hourly = start === end;
+    const keys = hourly
+      ? Array.from({ length: 24 }, (_, index) => String(index))
+      : getDateKeys(start, end);
+    const traffic = new Map(
+      keys.map((key) => [key, { pv: 0, sessions: new Set<string>() }]),
+    );
+    const hours = Array.from({ length: 24 }, () => 0);
+    const visitors = new Map<
+      string,
+      {
+        first: PageView;
+        latest: PageView;
+        count: number;
+        referrer: string | null;
+      }
+    >();
+    const pages = new Map<
+      string,
+      { url: string; title: string; count: number }
+    >();
+    for (const visit of visits) {
+      const date = dayjs(visit.createTime);
+      const key = hourly ? String(date.hour()) : date.format('YYYY-MM-DD');
+      const point = traffic.get(key);
+      if (point) {
+        point.pv++;
+        point.sessions.add(visit.sessionId);
+      }
+      hours[date.hour()]++;
+      const pageUrl = normalizeUrl(visit.url);
+      const page = pages.get(pageUrl) ?? { url: pageUrl, title: '', count: 0 };
+      if (visit.title && !/^(文章详情|哲理源)(\s*\||$)/.test(visit.title))
+        page.title = visit.title;
+      page.count++;
+      pages.set(pageUrl, page);
+      const visitor = visitors.get(visit.sessionId);
+      if (visitor) {
+        visitor.latest = visit;
+        visitor.count++;
+        visitor.referrer ||= externalReferrer(visit.referrer, visit.url);
+      } else {
+        visitors.set(visit.sessionId, {
+          first: visit,
+          latest: visit,
+          count: 1,
+          referrer: externalReferrer(visit.referrer, visit.url),
+        });
+      }
+    }
+    return {
+      data: {
+        trend: {
+          dateList: hourly ? keys.map((key) => `${key}时`) : keys,
+          pvData: {
+            name: '访问次数',
+            data: keys.map((key) => traffic.get(key)!.pv),
+          },
+          uvData: {
+            name: '访问会话数',
+            data: keys.map((key) => traffic.get(key)!.sessions.size),
+          },
+        },
+        topPages: [...pages.values()]
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 10),
+        hourlyDistribution: hours,
+        visitors: [...visitors.entries()]
+          .sort(
+            (a, b) =>
+              b[1].latest.createTime.getTime() -
+              a[1].latest.createTime.getTime(),
+          )
+          .map(([sessionId, visitor]) => ({
+            sessionId,
+            ip: visitor.latest.ip,
+            userAgent: visitor.latest.userAgent,
+            createTime: visitor.latest.createTime,
+            firstSeen: visitor.first.createTime,
+            url: visitor.latest.url,
+            title: visitor.latest.title,
+            referrer: visitor.referrer,
+            count: visitor.count,
+            scope: isAdminUrl(visitor.latest.url) ? 'admin' : 'front',
+            country: visitor.latest.ip
+              ? (regionMap.get(visitor.latest.ip)?.country ?? null)
+              : null,
+            province: visitor.latest.ip
+              ? (regionMap.get(visitor.latest.ip)?.province ?? null)
+              : null,
+            city: visitor.latest.ip
+              ? (regionMap.get(visitor.latest.ip)?.city ?? null)
+              : null,
+            isp: visitor.latest.ip
+              ? (regionMap.get(visitor.latest.ip)?.isp ?? null)
+              : null,
+          })),
+      },
+    };
+  }
+
+  async getVisitor(sessionId: string, query: DashboardQueryDto = {}) {
+    const visits = await this.visits({ ...query, sessionId });
+    return {
+      data: visits.map((visit) => ({
+        id: visit.id,
+        url: visit.url,
+        title: visit.title,
+        referrer: visit.referrer,
+        createTime: visit.createTime,
+      })),
+    };
+  }
+
+  async getErrors(query: DashboardQueryDto = {}) {
+    const { start, end } = this.getDateRange(query);
+    const qb = this.errorRepository
+      .createQueryBuilder('err')
+      .where(
+        'DATE(err.createTime) >= :start AND DATE(err.createTime) <= :end',
+        { start, end },
+      )
+      .orderBy('err.createTime', 'DESC')
+      .addOrderBy('err.id', 'DESC');
+    const scope = this.scopeFilter('err', query.scope);
+    if (scope) qb.andWhere(scope, { adminUrl: ADMIN_URL });
+    const rows = await qb.getMany();
+    const hourly = start === end;
+    const keys = hourly
+      ? Array.from({ length: 24 }, (_, index) => String(index))
+      : getDateKeys(start, end);
+    const groups = new Map<
+      string,
+      { latest: MonitorError; count: number; pages: Set<string> }
+    >();
+    const trend = new Map(
+      keys.map((key) => [
+        key,
+        {
+          total: 0,
+          js: 0,
+          promise: 0,
+          resource: 0,
+          ajax: 0,
+          network: 0,
+          other: 0,
+        },
+      ]),
+    );
+    const ajax = new Set(
+      rows
+        .filter((row) => row.errorType === 'ajax')
+        .map(
+          (row) =>
+            `${row.sessionId}:${dayjs(row.createTime).format('YYYY-MM-DD HH:mm:ss')}:${getErrorStatus(row)}`,
+        ),
+    );
+    for (const row of rows) {
+      if (isExpectedError(row)) continue;
+      if (
+        row.errorType === 'promise' &&
+        getErrorStatus(row) &&
+        ajax.has(
+          `${row.sessionId}:${dayjs(row.createTime).format('YYYY-MM-DD HH:mm:ss')}:${getErrorStatus(row)}`,
+        )
+      )
+        continue;
+      const groupKey = errorGroupKey(row);
+      const group = groups.get(groupKey);
+      if (group) {
+        group.count++;
+        group.pages.add(row.url);
+      } else
+        groups.set(groupKey, {
+          latest: row,
+          count: 1,
+          pages: new Set([row.url]),
+        });
+      const date = dayjs(row.createTime);
+      const point = trend.get(
+        hourly ? String(date.hour()) : date.format('YYYY-MM-DD'),
+      );
+      if (!point) continue;
+      point.total++;
+      if (row.errorType === 'js' || row.errorType === 'framework') point.js++;
+      else if (row.errorType === 'promise') point.promise++;
+      else if (row.errorType === 'resource') point.resource++;
+      else if (row.errorType === 'ajax') point.ajax++;
+      else if (row.errorType === 'network') point.network++;
+      else point.other++;
+    }
+    const list = [...groups.values()].map(({ latest, count, pages }) => ({
+      id: latest.id,
+      errorType: latest.errorType,
+      message: latest.message,
+      lastSeen: latest.createTime,
+      count,
+      affectedPages: pages.size,
+      url: latest.url,
+      resourceUrl: latest.resourceUrl,
+    }));
+    const series = (
+      field:
+        | 'total'
+        | 'js'
+        | 'promise'
+        | 'resource'
+        | 'ajax'
+        | 'network'
+        | 'other',
+      name: string,
+    ) => ({
+      name,
+      data: keys.map((key) => trend.get(key)![field]),
+    });
+    return {
+      data: {
+        trend: {
+          dateList: hourly ? keys.map((key) => `${key}时`) : keys,
+          errorCountData: series('total', '错误总次数'),
+          jsErrorCountData: series('js', '脚本错误'),
+          promiseErrorCountData: series('promise', '异步错误'),
+          resourceErrorCountData: series('resource', '资源加载失败'),
+          ajaxErrorCountData: series('ajax', '接口错误'),
+          networkErrorCountData: series('network', '网络错误'),
+          otherErrorCountData: series('other', '其他错误'),
+        },
+        list,
+      },
+    };
+  }
+
   async getUptime() {
     const twentyFourHoursAgo = dayjs().subtract(24, 'hour').toDate();
     const thirtyDaysAgo = dayjs().subtract(30, 'day').startOf('day').toDate();
@@ -744,6 +1061,87 @@ export class DashboardService {
         dailyStatus,
         sslExpiry: sslExpiry?.sslExpiry ?? null,
         failureRecords,
+      },
+    };
+  }
+
+  async getUptimeRange(query: DashboardQueryDto) {
+    const { start, end } = this.getDateRange(query);
+    const rows = await this.heartbeatRepository
+      .createQueryBuilder('hb')
+      .where('DATE(hb.checkTime) >= :start AND DATE(hb.checkTime) <= :end', {
+        start,
+        end,
+      })
+      .orderBy('hb.checkTime', 'ASC')
+      .getMany();
+    const keys = getDateKeys(start, end);
+    const single = start === end;
+    const groups = new Map<string, Heartbeat[]>();
+    for (const row of rows) {
+      const key = single
+        ? dayjs(row.checkTime).format('YYYY-MM-DD HH:00:00')
+        : dayjs(row.checkTime).format('YYYY-MM-DD');
+      const group = groups.get(key) ?? [];
+      group.push(row);
+      groups.set(key, group);
+    }
+    const trendKeys = single
+      ? Array.from(
+          { length: 24 },
+          (_, i) => `${start} ${String(i).padStart(2, '0')}:00:00`,
+        )
+      : keys;
+    const responseTrend = trendKeys.map((key) => {
+      const group = groups.get(key) ?? [];
+      return {
+        hour: key,
+        checkCount: group.length,
+        avgResponseTime: group.length
+          ? Math.round(
+              group.reduce((sum, row) => sum + row.responseTime, 0) /
+                group.length,
+            )
+          : null,
+      };
+    });
+    const days = new Map<string, Heartbeat[]>();
+    for (const row of rows) {
+      const key = dayjs(row.checkTime).format('YYYY-MM-DD');
+      const group = days.get(key) ?? [];
+      group.push(row);
+      days.set(key, group);
+    }
+    const dailyStatus = keys.map((date) => {
+      const group = days.get(date) ?? [];
+      const failed = group.filter((row) => !row.isUp).length;
+      return {
+        date,
+        status: group.length ? (failed ? 'down' : 'up') : 'noData',
+        description: !group.length
+          ? '无数据'
+          : failed
+            ? `${failed} 次故障`
+            : '全天正常',
+      };
+    });
+    const ssl = await this.heartbeatRepository
+      .createQueryBuilder('hb')
+      .select('hb.sslExpiry', 'sslExpiry')
+      .where('hb.sslExpiry IS NOT NULL')
+      .orderBy('hb.checkTime', 'DESC')
+      .limit(1)
+      .getRawOne<{ sslExpiry: string | null }>();
+    const up = rows.filter((row) => row.isUp).length;
+    return {
+      data: {
+        uptime24h: rows.length
+          ? Math.round((up / rows.length) * 10000) / 100
+          : null,
+        responseTrend,
+        dailyStatus,
+        sslExpiry: ssl?.sslExpiry ?? null,
+        failureRecords: rows.filter((row) => !row.isUp).reverse(),
       },
     };
   }

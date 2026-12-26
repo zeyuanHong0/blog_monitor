@@ -20,7 +20,7 @@ const emptyGraphic = {
       type: "text",
       style: {
         text: "暂无数据",
-        fill: "#bfbfbf",
+        fill: "#94a3b8",
         fontSize: 14,
         fontWeight: 400,
         fontFamily:
@@ -34,7 +34,7 @@ const BarChart: React.FC<BarChartProps> = ({
   xData,
   data,
   name = "数量",
-  color = "#5B8FF9",
+  color = "#2563eb",
   style,
   loading,
 }) => {
@@ -54,11 +54,12 @@ const BarChart: React.FC<BarChartProps> = ({
   const option: EChartsOption = {
     tooltip: {
       trigger: "axis",
-      borderWidth: 0,
+      borderWidth: 1,
+      borderColor: "#e2e8f0",
       borderRadius: 8,
-      backgroundColor: "rgba(255,255,255,0.96)",
-      textStyle: { color: "#333" },
-      extraCssText: "box-shadow: 0 4px 20px rgba(0,0,0,0.08);",
+      backgroundColor: "#ffffff",
+      textStyle: { color: "#0f172a" },
+      extraCssText: "box-shadow: 0 4px 16px rgba(15,23,42,0.08);",
     },
     grid: {
       left: "3%",
@@ -72,16 +73,16 @@ const BarChart: React.FC<BarChartProps> = ({
       data: xData,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: "#999", fontSize: 11 },
+      axisLabel: { color: "#94a3b8", fontSize: 11 },
     },
     yAxis: {
       type: "value",
       axisLine: { show: false },
       axisTick: { show: false },
       splitLine: {
-        lineStyle: { color: "#f0f0f0", type: "dashed" },
+        lineStyle: { color: "#edf1f5", type: "dashed" },
       },
-      axisLabel: { color: "#999" },
+      axisLabel: { color: "#94a3b8" },
     },
     series: [
       {
