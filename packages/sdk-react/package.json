@@ -1,6 +1,6 @@
 {
   "name": "web-observer-react-sdk",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "React framework error adapter for blog-monitor SDK",
   "main": "dist/index.js",
   "module": "dist/index.esm.js",
@@ -14,7 +14,7 @@
   },
   "peerDependencies": {
     "react": ">=16.8.0",
-    "web-observer-sdk": "^1.0.2"
+    "web-observer-sdk": "^1.0.2 || ^2.0.0"
   },
   "devDependencies": {
     "@rollup/plugin-typescript": "^12.3.0",
